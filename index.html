@@ -24,7 +24,6 @@ button:disabled{cursor:default}button.main:disabled{opacity:.4}
 #opts button.ok{background:var(--ok);color:#08281a}#opts button.bad{background:var(--bad);color:#350810}
 table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:9px 6px;border-bottom:1px solid #362e54;text-align:left}td:last-child{text-align:right}
 tr.yo{color:var(--acc);font-weight:700}
-[hidden]{display:none!important}
 label{display:block;color:var(--mut);margin:10px 0}
 </style>
 </head>
@@ -34,7 +33,10 @@ label{display:block;color:var(--mut);margin:10px 0}
     <h1>¿Quién es?</h1>
     <p>Edición ENHYPEN. Entre más rápido respondas, más puntos.</p>
     <input type="text" id="nombre" maxlength="20" placeholder="Tu nombre">
-    <label id="lblHee" hidden><input type="checkbox" id="hee" checked> Incluir a Heeseung</label>
+    <div id="modo">
+      <label><input type="radio" name="modo" value="activos" checked> Solo activos</label>
+      <label><input type="radio" name="modo" value="todos"> Activos e inactivos</label>
+    </div>
     <button class="main" id="jugar" disabled>Cargando fotos…</button>
     <h2>Ranking</h2>
     <p class="tipo"></p>
@@ -64,6 +66,7 @@ const FIREBASE_URL = "";
 
 // El primer valor es el nombre del archivo: fotos/jungwon1.jpg, fotos/jungwon2.jpg, ...
 const MIEMBROS = [["jungwon","Jungwon"],["jay","Jay"],["jake","Jake"],["sunghoon","Sunghoon"],["sunoo","Sunoo"],["niki","Ni-ki"],["heeseung","Heeseung"]];
+const INACTIVOS = ["heeseung"];
 const RONDAS = 10, SEGUNDOS = 8;
 const $ = id => document.getElementById(id);
 const fotos = {};
@@ -86,7 +89,6 @@ async function cargar() {
     }
   }));
   const hay = MIEMBROS.some(([id]) => fotos[id].length);
-  $("lblHee").hidden = !fotos.heeseung.length;
   $("jugar").disabled = !hay;
   $("jugar").textContent = hay ? "Jugar" : "Faltan las fotos en la carpeta fotos/";
 }
@@ -95,7 +97,7 @@ const mezclar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.r
 const ver = id => document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === id));
 
 function empezar() {
-  const lista = MIEMBROS.filter(([id]) => fotos[id].length && (id !== "heeseung" || $("hee").checked));
+  const lista = MIEMBROS.filter(([id]) => fotos[id].length && (document.querySelector("[name=modo]:checked").value === "todos" || !INACTIVOS.includes(id)));
   const mazo = mezclar(lista.flatMap(([id]) => fotos[id].map(src => ({id, src})))).slice(0, RONDAS);
   if (!mazo.length) return;
   estado = {lista, mazo, i: 0, puntos: 0, aciertos: 0};
