@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Quién es? · ENHYPEN</title>
+<style>
+:root{--bg:#14111f;--card:#211c33;--txt:#f4f1ff;--mut:#a59fc0;--acc:#b49cff;--ok:#3ecf8e;--bad:#ff5d73}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(circle at top,#2c2250,var(--bg) 60%) fixed;color:var(--txt);font-family:system-ui,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:20px}
+main{width:100%;max-width:420px;text-align:center}
+section{display:none}section.on{display:block}
+h1{font-size:2rem;margin:16px 0 4px}h2{margin:12px 0}
+p{color:var(--mut);margin:8px 0}
+input[type=text]{width:100%;padding:14px;border-radius:12px;border:1px solid #443a66;background:var(--card);color:var(--txt);font-size:1rem;margin:12px 0;text-align:center}
+button{padding:14px;border:0;border-radius:12px;background:var(--card);color:var(--txt);font-size:1rem;cursor:pointer;width:100%}
+button.main{background:var(--acc);color:#1b1430;font-weight:700;margin-top:10px}
+button:disabled{cursor:default}button.main:disabled{opacity:.4}
+.hud{display:flex;justify-content:space-between;color:var(--mut);margin-bottom:8px}
+.bar{height:6px;background:var(--card);border-radius:6px;overflow:hidden;margin-bottom:12px}
+.bar i{display:block;height:100%;background:var(--acc)}
+#foto{width:100%;aspect-ratio:1;max-height:50vh;object-fit:cover;object-position:top center;border-radius:20px;background:var(--card)}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#opts button.ok{background:var(--ok);color:#08281a}#opts button.bad{background:var(--bad);color:#350810}
+table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:9px 6px;border-bottom:1px solid #362e54;text-align:left}td:last-child{text-align:right}
+tr.yo{color:var(--acc);font-weight:700}
+[hidden]{display:none!important}
+label{display:block;color:var(--mut);margin:10px 0}
+</style>
+</head>
+<body>
+<main>
+  <section id="inicio" class="on">
+    <h1>¿Quién es?</h1>
+    <p>Edición ENHYPEN. Entre más rápido respondas, más puntos.</p>
+    <input type="text" id="nombre" maxlength="20" placeholder="Tu nombre">
+    <label id="lblHee" hidden><input type="checkbox" id="hee" checked> Incluir a Heeseung</label>
+    <button class="main" id="jugar" disabled>Cargando fotos…</button>
+    <h2>Ranking</h2>
+    <p class="tipo"></p>
+    <table class="ranking"></table>
+  </section>
+
+  <section id="juego">
+    <div class="hud"><span id="ronda"></span><span id="puntos"></span></div>
+    <div class="bar"><i id="tiempo"></i></div>
+    <img id="foto" alt="¿Quién es?">
+    <div id="opts"></div>
+  </section>
+
+  <section id="fin">
+    <h1 id="final"></h1>
+    <p id="resumen"></p>
+    <button class="main" id="otra">Jugar otra vez</button>
+    <h2>Ranking</h2>
+    <p class="tipo"></p>
+    <table class="ranking"></table>
+  </section>
+</main>
+
+<script>
+// Déjalo vacío para ranking local. Para ranking compartido pega la URL de tu Firebase Realtime Database.
+const FIREBASE_URL = "";
+
+// El primer valor es el nombre del archivo: fotos/jungwon1.jpg, fotos/jungwon2.jpg, ...
+const MIEMBROS = [["jungwon","Jungwon"],["jay","Jay"],["jake","Jake"],["sunghoon","Sunghoon"],["sunoo","Sunoo"],["niki","Ni-ki"],["heeseung","Heeseung"]];
+const RONDAS = 10, SEGUNDOS = 8;
+const $ = id => document.getElementById(id);
+const fotos = {};
+let estado, timer;
+
+const existe = src => new Promise(r => { const i = new Image(); i.onload = () => r(src); i.onerror = () => r(null); i.src = src; });
+
+// Busca las fotos numeradas de cada miembro hasta que falte un número
+async function cargar() {
+  await Promise.all(MIEMBROS.map(async ([id]) => {
+    fotos[id] = [];
+    for (let n = 1; n <= 30; n++) {
+      let hallada = null;
+      for (const ext of ["jpg","jpeg","png","webp","JPG"]) {
+        hallada = await existe(`fotos/${id}${n}.${ext}`);
+        if (hallada) break;
+      }
+      if (!hallada) break;
+      fotos[id].push(hallada);
+    }
+  }));
+  const hay = MIEMBROS.some(([id]) => fotos[id].length);
+  $("lblHee").hidden = !fotos.heeseung.length;
+  $("jugar").disabled = !hay;
+  $("jugar").textContent = hay ? "Jugar" : "Faltan las fotos en la carpeta fotos/";
+}
+
+const mezclar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const ver = id => document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === id));
+
+function empezar() {
+  const lista = MIEMBROS.filter(([id]) => fotos[id].length && (id !== "heeseung" || $("hee").checked));
+  const mazo = mezclar(lista.flatMap(([id]) => fotos[id].map(src => ({id, src})))).slice(0, RONDAS);
+  if (!mazo.length) return;
+  estado = {lista, mazo, i: 0, puntos: 0, aciertos: 0};
+  localStorage.setItem("enha_nombre", $("nombre").value.trim());
+  ver("juego");
+  turno();
+}
+
+function turno() {
+  const {mazo, i, lista, puntos} = estado;
+  $("ronda").textContent = `Foto ${i + 1} de ${mazo.length}`;
+  $("puntos").textContent = `${puntos} pts`;
+  $("opts").innerHTML = "";
+  for (const [id, nombre] of lista) {
+    const b = document.createElement("button");
+    b.textContent = nombre; b.dataset.id = id; b.disabled = true;
+    b.onclick = () => responder(id);
+    $("opts").appendChild(b);
+  }
+  $("tiempo").style.width = "100%";
+  // El reloj arranca cuando la foto ya se ve
+  $("foto").onload = () => {
+    $("opts").querySelectorAll("button").forEach(b => b.disabled = false);
+    estado.t0 = performance.now();
+    timer = setInterval(() => {
+      const resto = 1 - (performance.now() - estado.t0) / (SEGUNDOS * 1000);
+      $("tiempo").style.width = Math.max(0, resto * 100) + "%";
+      if (resto <= 0) responder(null);
+    }, 50);
+  };
+  $("foto").src = mazo[i].src;
+}
+
+function responder(id) {
+  clearInterval(timer);
+  const correcto = estado.mazo[estado.i].id;
+  if (id === correcto) {
+    const resto = Math.max(0, 1 - (performance.now() - estado.t0) / (SEGUNDOS * 1000));
+    estado.puntos += 100 + Math.round(100 * resto);
+    estado.aciertos++;
+  }
+  $("opts").querySelectorAll("button").forEach(b => {
+    b.disabled = true;
+    if (b.dataset.id === correcto) b.className = "ok";
+    else if (b.dataset.id === id) b.className = "bad";
+  });
+  $("puntos").textContent = `${estado.puntos} pts`;
+  setTimeout(() => ++estado.i < estado.mazo.length ? turno() : terminar(), 1100);
+}
+
+const locales = () => { try { return JSON.parse(localStorage.getItem("enha_ranking")) || []; } catch { return []; } };
+
+async function leerRanking() {
+  if (FIREBASE_URL) {
+    try {
+      const r = await fetch(`${FIREBASE_URL.replace(/\/$/, "")}/ranking.json`);
+      if (r.ok) return {datos: Object.values(await r.json() || {}), compartido: true};
+    } catch {}
+  }
+  return {datos: locales(), compartido: false};
+}
+
+async function pintar(yo) {
+  const {datos, compartido} = await leerRanking();
+  datos.sort((a, b) => b.p - a.p);
+  document.querySelectorAll(".tipo").forEach(p => p.textContent = compartido ? "Compartido" : "Guardado en este dispositivo");
+  document.querySelectorAll(".ranking").forEach(t => {
+    t.innerHTML = "";
+    if (!datos.length) t.insertRow().insertCell().textContent = "Todavía no hay partidas";
+    datos.slice(0, 10).forEach((d, i) => {
+      const fila = t.insertRow();
+      if (yo && d.f === yo) fila.className = "yo";
+      [["🥇","🥈","🥉"][i] || i + 1, d.n, `${d.p} pts`].forEach(v => fila.insertCell().textContent = v);
+    });
+  });
+}
+
+async function terminar() {
+  const dato = {n: $("nombre").value.trim() || "Anónimo", p: estado.puntos, a: estado.aciertos, f: Date.now()};
+  localStorage.setItem("enha_ranking", JSON.stringify([...locales(), dato].sort((a, b) => b.p - a.p).slice(0, 20)));
+  $("final").textContent = `${dato.p} pts`;
+  $("resumen").textContent = `Acertaste ${dato.a} de ${estado.mazo.length}`;
+  ver("fin");
+  if (FIREBASE_URL) {
+    try { await fetch(`${FIREBASE_URL.replace(/\/$/, "")}/ranking.json`, {method: "POST", body: JSON.stringify(dato)}); } catch {}
+  }
+  pintar(dato.f);
+}
+
+$("nombre").value = localStorage.getItem("enha_nombre") || "";
+$("jugar").onclick = empezar;
+$("otra").onclick = () => { ver("inicio"); pintar(); };
+cargar();
+pintar();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+Pon aquí las fotos, numeradas desde 1 sin saltarte números:
+
+jungwon1.jpg  jungwon2.jpg  ...
+jay1.jpg
+jake1.jpg
+sunghoon1.jpg
+sunoo1.jpg
+niki1.jpg
+heeseung1.jpg   (opcional)
+
+Nombres en minúsculas. Sirven jpg, jpeg, png y webp (HEIC no).
+Idealmente recortes cuadrados donde salga una sola persona.
