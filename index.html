@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>¿Quién es? · ENHYPEN</title>
+<title>¿Quién es? · Code Geass</title>
 <style>
 :root{--bg:#14111f;--card:#211c33;--txt:#f4f1ff;--mut:#a59fc0;--acc:#b49cff;--ok:#3ecf8e;--bad:#ff5d73}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -19,7 +19,7 @@ button:disabled{cursor:default}button.main:disabled{opacity:.4}
 .hud{display:flex;justify-content:space-between;color:var(--mut);margin-bottom:8px}
 .bar{height:6px;background:var(--card);border-radius:6px;overflow:hidden;margin-bottom:12px}
 .bar i{display:block;height:100%;background:var(--acc)}
-#foto{width:100%;aspect-ratio:1;max-height:50vh;object-fit:cover;object-position:top center;border-radius:20px;background:var(--card)}
+#foto{width:100%;aspect-ratio:3/4;max-height:52vh;object-fit:cover;object-position:top center;border-radius:20px;background:var(--card)}
 #opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 #opts button.ok{background:var(--ok);color:#08281a}#opts button.bad{background:var(--bad);color:#350810}
 table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:9px 6px;border-bottom:1px solid #362e54;text-align:left}td:last-child{text-align:right}
@@ -31,13 +31,9 @@ label{display:block;color:var(--mut);margin:10px 0}
 <main>
   <section id="inicio" class="on">
     <h1>¿Quién es?</h1>
-    <p>Edición ENHYPEN. Entre más rápido respondas, más puntos.</p>
+    <p>Edición Code Geass. Entre más rápido respondas, más puntos.</p>
     <input type="text" id="nombre" maxlength="20" placeholder="Tu nombre">
-    <div id="modo">
-      <label><input type="radio" name="modo" value="activos" checked> Solo activos</label>
-      <label><input type="radio" name="modo" value="todos"> Activos e inactivos</label>
-    </div>
-    <button class="main" id="jugar" disabled>Cargando fotos…</button>
+    <button class="main" id="jugar">Jugar</button>
     <h2>Ranking</h2>
     <p class="tipo"></p>
     <table class="ranking"></table>
@@ -64,61 +60,42 @@ label{display:block;color:var(--mut);margin:10px 0}
 // Déjalo vacío para ranking local. Para ranking compartido pega la URL de tu Firebase Realtime Database.
 const FIREBASE_URL = "";
 
-// El primer valor es el nombre del archivo: fotos/jungwon1.jpg, fotos/jungwon2.jpg, ...
-const MIEMBROS = [["jungwon","Jungwon"],["jay","Jay"],["jake","Jake"],["sunghoon","Sunghoon"],["sunoo","Sunoo"],["niki","Ni-ki"],["heeseung","Heeseung"]];
-const INACTIVOS = ["heeseung"];
-const RONDAS = 10, SEGUNDOS = 8;
+const PERSONAJES = [
+  ["lelouch","Lelouch","png"],["suzaku","Suzaku","jpg"],["cc","C.C.","png"],["kallen","Kallen","jpg"],
+  ["nunnally","Nunnally","png"],["schneizel","Schneizel","png"],["cornelia","Cornelia","jpg"],
+  ["shirley","Shirley","png"],["rivalz","Rivalz","png"],["villetta","Villetta","png"],
+  ["lloyd","Lloyd","png"],["kaname","Kaname Ohgi","png"],["vv","V.V.","png"]
+].map(([id, nombre, ext]) => ({id, nombre, src: `personajes/${id}.${ext}`}));
+const RONDAS = 10, SEGUNDOS = 8, OPCIONES = 4;
 const $ = id => document.getElementById(id);
-const fotos = {};
 let estado, timer;
-
-const existe = src => new Promise(r => { const i = new Image(); i.onload = () => r(src); i.onerror = () => r(null); i.src = src; });
-
-// Busca las fotos numeradas de cada miembro hasta que falte un número
-async function cargar() {
-  await Promise.all(MIEMBROS.map(async ([id]) => {
-    fotos[id] = [];
-    for (let n = 1; n <= 30; n++) {
-      let hallada = null;
-      for (const ext of ["jpg","jpeg","png","webp","JPG"]) {
-        hallada = await existe(`fotos/${id}${n}.${ext}`);
-        if (hallada) break;
-      }
-      if (!hallada) break;
-      fotos[id].push(hallada);
-    }
-  }));
-  const hay = MIEMBROS.some(([id]) => fotos[id].length);
-  $("jugar").disabled = !hay;
-  $("jugar").textContent = hay ? "Jugar" : "Faltan las fotos en la carpeta fotos/";
-}
 
 const mezclar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const ver = id => document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === id));
 
 function empezar() {
-  const lista = MIEMBROS.filter(([id]) => fotos[id].length && (document.querySelector("[name=modo]:checked").value === "todos" || !INACTIVOS.includes(id)));
-  const mazo = mezclar(lista.flatMap(([id]) => fotos[id].map(src => ({id, src})))).slice(0, RONDAS);
-  if (!mazo.length) return;
-  estado = {lista, mazo, i: 0, puntos: 0, aciertos: 0};
-  localStorage.setItem("enha_nombre", $("nombre").value.trim());
+  const mazo = mezclar([...PERSONAJES]).slice(0, RONDAS);
+  estado = {mazo, i: 0, puntos: 0, aciertos: 0};
+  localStorage.setItem("cg_nombre", $("nombre").value.trim());
   ver("juego");
   turno();
 }
 
 function turno() {
-  const {mazo, i, lista, puntos} = estado;
-  $("ronda").textContent = `Foto ${i + 1} de ${mazo.length}`;
+  const {mazo, i, puntos} = estado;
+  const correcto = mazo[i];
+  const opciones = mezclar([correcto, ...mezclar(PERSONAJES.filter(p => p !== correcto)).slice(0, OPCIONES - 1)]);
+  $("ronda").textContent = `Personaje ${i + 1} de ${mazo.length}`;
   $("puntos").textContent = `${puntos} pts`;
   $("opts").innerHTML = "";
-  for (const [id, nombre] of lista) {
+  for (const p of opciones) {
     const b = document.createElement("button");
-    b.textContent = nombre; b.dataset.id = id; b.disabled = true;
-    b.onclick = () => responder(id);
+    b.textContent = p.nombre; b.dataset.id = p.id; b.disabled = true;
+    b.onclick = () => responder(p.id);
     $("opts").appendChild(b);
   }
   $("tiempo").style.width = "100%";
-  // El reloj arranca cuando la foto ya se ve
+  // El reloj arranca cuando la imagen ya se ve
   $("foto").onload = () => {
     $("opts").querySelectorAll("button").forEach(b => b.disabled = false);
     estado.t0 = performance.now();
@@ -128,7 +105,7 @@ function turno() {
       if (resto <= 0) responder(null);
     }, 50);
   };
-  $("foto").src = mazo[i].src;
+  $("foto").src = correcto.src;
 }
 
 function responder(id) {
@@ -148,7 +125,7 @@ function responder(id) {
   setTimeout(() => ++estado.i < estado.mazo.length ? turno() : terminar(), 1100);
 }
 
-const locales = () => { try { return JSON.parse(localStorage.getItem("enha_ranking")) || []; } catch { return []; } };
+const locales = () => { try { return JSON.parse(localStorage.getItem("cg_ranking")) || []; } catch { return []; } };
 
 async function leerRanking() {
   if (FIREBASE_URL) {
@@ -177,7 +154,7 @@ async function pintar(yo) {
 
 async function terminar() {
   const dato = {n: $("nombre").value.trim() || "Anónimo", p: estado.puntos, a: estado.aciertos, f: Date.now()};
-  localStorage.setItem("enha_ranking", JSON.stringify([...locales(), dato].sort((a, b) => b.p - a.p).slice(0, 20)));
+  localStorage.setItem("cg_ranking", JSON.stringify([...locales(), dato].sort((a, b) => b.p - a.p).slice(0, 20)));
   $("final").textContent = `${dato.p} pts`;
   $("resumen").textContent = `Acertaste ${dato.a} de ${estado.mazo.length}`;
   ver("fin");
@@ -187,10 +164,9 @@ async function terminar() {
   pintar(dato.f);
 }
 
-$("nombre").value = localStorage.getItem("enha_nombre") || "";
+$("nombre").value = localStorage.getItem("cg_nombre") || "";
 $("jugar").onclick = empezar;
 $("otra").onclick = () => { ver("inicio"); pintar(); };
-cargar();
 pintar();
 </script>
 </body>
